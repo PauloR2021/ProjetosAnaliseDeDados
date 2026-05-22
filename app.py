@@ -1,55 +1,90 @@
 from dotenv import load_dotenv
+from datetime import datetime
 import requests
 import pandas as pd
 import os
 import pyodbc
 
-LISTA = []
+load_dotenv()
 
-def CONEXAO_BANCO():
-    
-    load_dotenv()
-    
+
+def conexao_banco():
     server = os.getenv("DB_SERVER")
     database = os.getenv("DB_DATABASE")
-    username = os.getenv("DB_USERNAME")
-    password = os.getenv("DB_PASSWORD")
     
     conn = pyodbc.connect(
         f'Driver={{ODBC Driver 17 for SQL Server}};'
         f'Server={server};'
         f'Database={database};'
-        'Trusted_Connection=yes;'
-        
+        'Trusted_Connection=yes;'  
     )
-    
     
     return conn
 
     
 
-def API_REQUEST():
+def api_request():
     url = "https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,BTC-BRL"
-    resposta = requests.get(url=url)
-    dados = resposta.json()
+    
+    response = requests.get(url)
+    
+    dados = response.json()
+    
     return dados
 
-def TRATAR_DADOS():
+def tratar_dados():
     
-    api_response = API_REQUEST()
+    api_response = api_request()
+    
+    moedas = []
 
     for moeda in api_response.values():
         
-        LISTA.append({
-            "Code" : moeda["code"],
-            "Moeda" : moeda["name"], 
-            "valor" : float(moeda["bid"]),
-            "Data" : moeda["create_date"]
-        })
+        moedas.append(
+            (
+                moeda["code"],
+                moeda["name"],
+                float(moeda["bid"]),
+                datetime.strptime(moeda["create_date"], "%Y-%m-%d %H:%M:%S")
+                
+            )
+        )
+        
+        
+    return moedas
+        
+            
+def inserir_dados(dados):
+    conn = conexao_banco()
+    cursor = conn.cursor()
     
-    df = pd.DataFrame(LISTA)
-    print(df)
+    sql = """
+        INSERT INTO moeda (
+            Code,
+            Moeda,
+            Valor,
+            Data_Create
+        )
+        VALUES (?, ?, ?, ?)
+    """
+    
+    cursor.executemany(sql, dados)
+    conn.commit()
+    
+    cursor.close()
+    conn.close()
+    
+    print(f"{len(dados)} registrados com sucesso")
 
 
-
-TRATAR_DADOS()
+def main():
+    try:
+        dados = tratar_dados()
+        print(dados)
+        inserir_dados(dados)
+        
+    except Exception as error:
+        print(f"Erro: {error}")
+        
+if __name__ == "__main__":
+    main()
