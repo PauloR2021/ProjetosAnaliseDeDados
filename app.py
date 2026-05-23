@@ -5,7 +5,10 @@ import pandas as pd
 import os
 import pyodbc
 
+
+
 load_dotenv()
+
 
 
 def conexao_banco():
